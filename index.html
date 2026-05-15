@@ -487,28 +487,22 @@ function gaussianRandom(sigma) {
   return sigma * Math.sqrt(-2*Math.log(u1)) * Math.cos(2*Math.PI*u2);
 }
 
-function hybridJunglePathLoss(d_m, foliage_depth_m, sigma_db, stochastic = false) {
+// foliage_scale: 0 (open air) to 1 (full dense jungle) — scales eta coefficient
+// Weissberger uses propagation distance d directly per paper formula
+function hybridJunglePathLoss(d_m, foliage_scale, sigma_db, stochastic = false) {
   if (d_m < 1) d_m = 1;
-  
-  // Reference path loss at 1m: PL(d0) = 25.17 dB
   const pl_d0 = 25.17;
-  
-  // Log-distance component
   const pl_distance = 10 * PATH_LOSS_EXPONENT * Math.log10(d_m);
-  
-  // Weissberger foliage attenuation with severity factor
-  const effective_foliage = Math.min(foliage_depth_m, d_m);
-  const pl_foliage = FOLIAGE_FACTOR * weissbergerFoliage(effective_foliage);
-  
-  // Shadow fading
+  const eta = FOLIAGE_FACTOR * foliage_scale;
+  const pl_foliage = eta * weissbergerFoliage(d_m);
   const pl_shadow = stochastic ? gaussianRandom(sigma_db) : 0;
-  
   return pl_d0 + pl_distance + pl_foliage + pl_shadow + FADE_MARGIN;
 }
 
-function calculateRSSI(d_m, tx_power_dbm, foliage_m, sigma_db, stochastic = false) {
-  const pl = hybridJunglePathLoss(d_m, foliage_m, sigma_db, stochastic);
-  const rssi = tx_power_dbm + G_TX + G_RX - pl - SYSTEM_LOSS;
+// RSSI = Ptx + Gtx + Grx - Lsys - PL  (per paper)
+function calculateRSSI(d_m, tx_power_dbm, foliage_scale, sigma_db, stochastic = false) {
+  const pl = hybridJunglePathLoss(d_m, foliage_scale, sigma_db, stochastic);
+  const rssi = tx_power_dbm + G_TX + G_RX - SYSTEM_LOSS - pl;
   return { rssi: Math.round(rssi * 10) / 10, pl: Math.round(pl * 10) / 10 };
 }
 
@@ -519,23 +513,17 @@ function canLink(d_m, params, stochastic = false) {
 }
 
 // ── CALCULATE THEORETICAL MAX RANGE ──────────────────────────
-function calculateTheoreticalMaxRange(tx_power_dbm, foliage_m) {
-  let low = 1, high = 5000;
+// Finds distance where PL = link_budget - sigma_db (fade margin deduction)
+function calculateTheoreticalMaxRange(tx_power_dbm, foliage_scale, sigma_db) {
+  let low = 1, high = 50000;
   let best = 0;
-  
-  for (let iter = 0; iter < 30; iter++) {
+  const link_budget = tx_power_dbm + G_TX + G_RX - SYSTEM_LOSS - SENSITIVITY_DBM;
+  const pl_max = link_budget - sigma_db;
+  for (let iter = 0; iter < 50; iter++) {
     const mid = (low + high) / 2;
-    const pl = hybridJunglePathLoss(mid, foliage_m, 0, false);
-    
-    // We adjust L_MAX slightly if tx power has changed from benchmark 20dBm
-    const current_l_max = tx_power_dbm + G_TX + G_RX - SYSTEM_LOSS - SENSITIVITY_DBM;
-    
-    if (pl <= current_l_max) {
-      best = mid;
-      low = mid;
-    } else {
-      high = mid;
-    }
+    const pl = hybridJunglePathLoss(mid, foliage_scale, 0, false);
+    if (pl <= pl_max) { best = mid; low = mid; }
+    else              { high = mid; }
   }
   return best;
 }
@@ -544,7 +532,7 @@ function calculateTheoreticalMaxRange(tx_power_dbm, foliage_m) {
 function getParams() {
   return {
     txpow:   +document.getElementById('txpow').value,
-    foliage: +document.getElementById('foliage').value,
+    foliage: +document.getElementById('foliage').value / 4000,  // normalise to 0-1 scale
     sigma:   +document.getElementById('shadow').value,
   };
 }
@@ -821,7 +809,7 @@ function draw() {
 // ── METRICS ──────────────────────────────────────────────────
 function updateMetrics() {
   const p = getParams();
-  const maxRange = calculateTheoreticalMaxRange(p.txpow, p.foliage);
+  const maxRange = calculateTheoreticalMaxRange(p.txpow, p.foliage, p.sigma);
   document.getElementById('m-maxrange').textContent = (maxRange/1000).toFixed(2)+'km';
   document.getElementById('m-toa').textContent = TOA_MS+'ms';
   const reached = nodes.filter(n=>n.state==='reached').length;
@@ -898,6 +886,8 @@ document.getElementById('foliage').addEventListener('input', function() {
 });
 document.getElementById('shadow').addEventListener('input', function() {
   document.getElementById('shadow-val').textContent=this.value+' dB';
+  resetState();
+  updateMetrics();
 });
 document.getElementById('nodecount').addEventListener('input', function() {
   document.getElementById('nc-val').textContent=this.value;
