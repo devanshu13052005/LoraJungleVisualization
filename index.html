@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LoRa Jungle Mesh Simulator — 433 MHz (Hybrid Model)</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Inter:wght@400;500;600&display=swap');
+
+  :root {
+    --bg: #f4f6f3;
+    --surface: #ffffff;
+    --surface2: #f0f2ef;
+    --border: #d4dbd0;
+    --border-strong: #b5c0af;
+    --green: #1a7a3c;
+    --green-light: #d4edda;
+    --green-mid: #4caf6e;
+    --amber: #92600a;
+    --amber-light: #fef3cd;
+    --red: #b91c1c;
+    --red-light: #fee2e2;
+    --blue: #1d4ed8;
+    --blue-light: #dbeafe;
+    --text: #1a2118;
+    --text-mid: #3d5240;
+    --muted: #6b7f68;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Inter', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); overflow: hidden; }
+
+  #app {
+    display: grid;
+    grid-template-columns: 292px 1fr;
+    grid-template-rows: 48px 1fr 148px;
+    height: 100vh;
+  }
+
+  /* HEADER */
+  #header {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 0 18px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  #header h1 { font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--green); }
+  #header .sub { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+  .badge {
+    margin-left: auto;
+    font-size: 10px;
+    font-family: var(--mono);
+    padding: 2px 8px;
+    border-radius: 3px;
+    background: var(--green-light);
+    color: var(--green);
+    border: 1px solid #a8d5b5;
+  }
+
+  /* SIDEBAR */
+  #sidebar {
+    grid-row: 2 / 4;
+    border-right: 1px solid var(--border);
+    background: var(--surface);
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    overflow-y: auto;
+  }
+
+  .section-title {
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 7px;
+    font-family: var(--mono);
+    font-weight: 600;
+  }
+
+  .control-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 4px;
+  }
+  .control-row label { font-size: 12px; color: var(--text-mid); font-weight: 500; }
+  .control-row .val { font-family: var(--mono); font-size: 12px; color: var(--green); min-width: 52px; text-align: right; font-weight: 600; }
+
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    outline: none;
+    margin-bottom: 10px;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--green);
+    cursor: pointer;
+    border: 2px solid #fff;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--green);
+    cursor: pointer;
+    border: 2px solid #fff;
+  }
+
+  .btn {
+    display: block;
+    width: 100%;
+    padding: 8px;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    color: var(--text-mid);
+    font-family: var(--mono);
+    font-size: 11px;
+    cursor: pointer;
+    text-align: center;
+    margin-bottom: 5px;
+    transition: all 0.12s;
+    letter-spacing: 0.03em;
+    font-weight: 500;
+  }
+  .btn:hover { border-color: var(--green); color: var(--green); background: var(--green-light); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn:disabled:hover { border-color: var(--border); color: var(--text-mid); background: var(--surface2); }
+  .btn.primary {
+    background: var(--green);
+    border-color: var(--green);
+    color: #fff;
+    font-weight: 600;
+  }
+  .btn.primary:hover { background: #155c2e; border-color: #155c2e; color: #fff; }
+  .btn.secondary {
+    background: var(--blue-light);
+    border-color: #93b4f5;
+    color: var(--blue);
+    font-weight: 600;
+  }
+  .btn.secondary:hover { background: #bfcffa; }
+  .btn.danger { border-color: #fca5a5; color: var(--red); }
+  .btn.danger:hover { background: var(--red-light); border-color: var(--red); }
+
+  /* SPEED CONTROL */
+  .speed-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 8px;
+  }
+  .speed-btn {
+    flex: 1;
+    padding: 5px 0;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 10px;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.1s;
+    font-weight: 600;
+  }
+  .speed-btn:hover { border-color: var(--green); color: var(--green); }
+  .speed-btn.active { background: var(--green-light); border-color: var(--green); color: var(--green); }
+
+  /* STEP CONTROLS */
+  #step-controls { display: flex; gap: 5px; }
+  #step-controls .btn { flex: 1; margin-bottom: 0; }
+
+  /* METRICS */
+  .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .metric {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 7px 9px;
+  }
+  .metric-label { font-size: 9px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-family: var(--mono); font-weight: 600; }
+  .metric-val { font-size: 19px; font-weight: 600; color: var(--green); font-family: var(--mono); margin-top: 1px; }
+  .metric-sub { font-size: 9px; color: var(--muted); font-family: var(--mono); }
+
+  /* LEGEND */
+  .legend { display: flex; flex-direction: column; gap: 4px; }
+  .legend-item { display: flex; align-items: center; gap: 7px; font-size: 11px; color: var(--muted); }
+  .legend-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+
+  /* CANVAS */
+  #canvas-wrap {
+    position: relative;
+    overflow: hidden;
+    background: #eef1eb;
+  }
+  #canvas-wrap::before {
+    content: '';
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 50px 50px;
+    opacity: 0.55;
+    pointer-events: none;
+  }
+  canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+
+  /* TOOLTIP */
+  #tooltip {
+    position: absolute;
+    pointer-events: none;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 7px;
+    padding: 8px 12px;
+    font-size: 11px;
+    font-family: var(--mono);
+    color: var(--text);
+    line-height: 1.8;
+    display: none;
+    max-width: 210px;
+    z-index: 10;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+  }
+  #tooltip b { color: var(--green); font-weight: 600; }
+
+  /* LOG */
+  #log-panel {
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    padding: 8px 14px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .log-line {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--muted);
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+  }
+  .log-line .ts { color: var(--border-strong); font-size: 10px; flex-shrink: 0; }
+  .log-line.info { color: var(--text-mid); }
+  .log-line.success { color: var(--green); }
+  .log-line.warn { color: var(--amber); }
+  .log-line.error { color: var(--red); }
+
+  #mode-hint {
+    position: absolute;
+    bottom: 9px; right: 11px;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+    pointer-events: none;
+    background: rgba(255,255,255,0.75);
+    padding: 2px 7px;
+    border-radius: 3px;
+    border: 1px solid var(--border);
+  }
+  #mode-hint span { color: var(--green); font-weight: 600; }
+
+  /* Progress bar */
+  #progress-bar-wrap {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: var(--border);
+    display: none;
+  }
+  #progress-bar {
+    height: 100%;
+    background: var(--green-mid);
+    width: 0%;
+    transition: width 0.15s;
+  }
+
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div id="header">
+    <h1>LoRa Jungle Mesh Simulator</h1>
+    <span class="sub">433 MHz · Hybrid Jungle Path Loss Model</span>
+    <div class="badge">v2.1 · Paper Model</div>
+  </div>
+
+  <div id="sidebar">
+
+    <div>
+      <div class="section-title">RF Parameters</div>
+      <div class="control-row">
+        <label>TX Power</label>
+        <span class="val" id="tx-val">20 dBm</span>
+      </div>
+      <input type="range" id="txpow" min="10" max="30" value="20" step="1">
+    </div>
+
+    <div>
+      <div class="section-title">Environment</div>
+      <div class="control-row">
+        <label>Foliage Depth</label>
+        <span class="val" id="fol-val">2000m</span>
+      </div>
+      <input type="range" id="foliage" min="0" max="4000" value="2000" step="50">
+
+      <div class="control-row">
+        <label>Shadowing σ</label>
+        <span class="val" id="shadow-val">8 dB</span>
+      </div>
+      <input type="range" id="shadow" min="0" max="15" value="8" step="1">
+    </div>
+
+    <div>
+      <div class="section-title">Topology</div>
+      <div class="control-row">
+        <label>Nodes</label>
+        <span class="val" id="nc-val">10</span>
+      </div>
+      <input type="range" id="nodecount" min="3" max="50" value="10" step="1">
+      <button class="btn primary" id="btn-gen">⟳  Randomise Topology</button>
+    </div>
+
+    <div>
+      <div class="section-title">Flood Simulation</div>
+
+      <div class="control-row" style="margin-bottom:6px">
+        <label>Animation Speed</label>
+      </div>
+      <div class="speed-row">
+        <button class="speed-btn" data-speed="slow">Slow</button>
+        <button class="speed-btn active" data-speed="medium">Medium</button>
+        <button class="speed-btn" data-speed="fast">Fast</button>
+        <button class="speed-btn" data-speed="step">Step</button>
+      </div>
+
+      <button class="btn secondary" id="btn-flood">▶  Flood from Source</button>
+
+      <div id="step-controls" style="display:none; margin-top:4px;">
+        <button class="btn" id="btn-step-next">Next hop →</button>
+        <button class="btn" id="btn-step-all">Skip to end</button>
+      </div>
+
+      <button class="btn danger" style="margin-top:4px" id="btn-clear">✕  Reset</button>
+    </div>
+
+    <div>
+      <div class="section-title">Metrics</div>
+      <div class="metrics">
+        <div class="metric">
+          <div class="metric-label">Theoretical Max</div>
+          <div class="metric-val" id="m-maxrange">1.01km</div>
+          <div class="metric-sub">at L=159dB</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">ToA</div>
+          <div class="metric-val" id="m-toa">991ms</div>
+          <div class="metric-sub">per packet</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Reachable</div>
+          <div class="metric-val" id="m-reach">—</div>
+          <div class="metric-sub">nodes</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Max Hops</div>
+          <div class="metric-val" id="m-hops">—</div>
+          <div class="metric-sub">flood depth</div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">Legend</div>
+      <div class="legend">
+        <div class="legend-item"><div class="legend-dot" style="background:#dc2626;border:2px solid #991b1b"></div>Source node (S)</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#16a34a;border:2px solid #14532d"></div>Reached</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#f59e0b;border:2px solid #92600a"></div>Queued — next hop</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#3b82f6;border:2px solid #1d4ed8"></div>Idle</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#d1d5db;border:2px solid #9ca3af"></div>Unreachable</div>
+        <div class="legend-item" style="gap:7px">
+          <div style="width:22px;height:2px;background:#16a34a;opacity:0.5;flex-shrink:0"></div>Active link
+        </div>
+        <div class="legend-item" style="gap:7px">
+          <div style="width:22px;height:1px;border-top:1px dashed #f59e0b;flex-shrink:0"></div>Pending transmission
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div id="canvas-wrap">
+    <canvas id="c"></canvas>
+    <div id="tooltip"></div>
+    <div id="mode-hint">Click canvas to <span>add node</span> · Hover to inspect</div>
+    <div id="progress-bar-wrap"><div id="progress-bar"></div></div>
+  </div>
+
+  <div id="log-panel"></div>
+
+</div>
+<script>
+// ── PHYSICS CONSTANTS (from paper) ──────────────────────────
+const FREQ_GHZ = 0.433;
+const G_TX = 2, G_RX = 2;     // From paper: Gt = Gr = 2 dBi
+const SYSTEM_LOSS = 2;        // From paper: Ls = 2 dB
+const SENSITIVITY_DBM = -137; // From paper: Psens = -137 dBm
+const L_MAX = 159;            // From paper: Link budget = 159 dB
+const TOA_MS = 991;           // SF12 ToA from paper
+const WORLD_M = 2000;
+const PATH_LOSS_EXPONENT = 3.8; // nj from paper
+const FOLIAGE_FACTOR = 0.24;    // η from paper
+const FADE_MARGIN = 5;           // Mf from paper
+
+// ms delay between each hop reveal in auto modes
+const SPEED_MS = { slow: 1800, medium: 700, fast: 180 };
+
+// ── STATE ────────────────────────────────────────────────────
+let nodes = [];
+let floodEvents = [];
+let floodIndex = 0;
+let floodTimer = null;
+let floodRunning = false;
+let currentSpeed = 'medium';
+let pendingSet = new Set();
+
+// ── DOM ──────────────────────────────────────────────────────
+const canvas   = document.getElementById('c');
+const ctx      = canvas.getContext('2d');
+const wrap     = document.getElementById('canvas-wrap');
+const tooltip  = document.getElementById('tooltip');
+const logPanel = document.getElementById('log-panel');
+const progressWrap = document.getElementById('progress-bar-wrap');
+const progressBar  = document.getElementById('progress-bar');
+const stepControls = document.getElementById('step-controls');
+const btnFlood     = document.getElementById('btn-flood');
+const btnStepNext  = document.getElementById('btn-step-next');
+const btnStepAll   = document.getElementById('btn-step-all');
+
+// ── RESIZE ───────────────────────────────────────────────────
+function resize() {
+  const r = wrap.getBoundingClientRect();
+  canvas.width  = r.width  * devicePixelRatio;
+  canvas.height = r.height * devicePixelRatio;
+  draw();
+}
+
+// ── COORD TRANSFORMS ─────────────────────────────────────────
+function toScreen(wx, wy) {
+  const W = canvas.width / devicePixelRatio, H = canvas.height / devicePixelRatio;
+  return [wx / WORLD_M * W, wy / WORLD_M * H];
+}
+function toWorld(sx, sy) {
+  const W = canvas.width / devicePixelRatio, H = canvas.height / devicePixelRatio;
+  return [sx / W * WORLD_M, sy / H * WORLD_M];
+}
+
+// ── HYBRID JUNGLE PATH LOSS MODEL (from paper) ───────────────
+function weissbergerFoliage(d_m) {
+  if (d_m <= 0) return 0;
+  if (d_m <= 14) return 0.45 * Math.pow(FREQ_GHZ, 0.284) * d_m;
+  return 1.33 * Math.pow(FREQ_GHZ, 0.284) * Math.pow(d_m, 0.588);
+}
+
+function gaussianRandom(sigma) {
+  const u1 = Math.random(), u2 = Math.random();
+  return sigma * Math.sqrt(-2*Math.log(u1)) * Math.cos(2*Math.PI*u2);
+}
+
+function hybridJunglePathLoss(d_m, foliage_depth_m, sigma_db, stochastic = false) {
+  if (d_m < 1) d_m = 1;
+  
+  // Reference path loss at 1m: PL(d0) = 25.17 dB
+  const pl_d0 = 25.17;
+  
+  // Log-distance component
+  const pl_distance = 10 * PATH_LOSS_EXPONENT * Math.log10(d_m);
+  
+  // Weissberger foliage attenuation with severity factor
+  const effective_foliage = Math.min(foliage_depth_m, d_m);
+  const pl_foliage = FOLIAGE_FACTOR * weissbergerFoliage(effective_foliage);
+  
+  // Shadow fading
+  const pl_shadow = stochastic ? gaussianRandom(sigma_db) : 0;
+  
+  return pl_d0 + pl_distance + pl_foliage + pl_shadow + FADE_MARGIN;
+}
+
+function calculateRSSI(d_m, tx_power_dbm, foliage_m, sigma_db, stochastic = false) {
+  const pl = hybridJunglePathLoss(d_m, foliage_m, sigma_db, stochastic);
+  const rssi = tx_power_dbm + G_TX + G_RX - pl - SYSTEM_LOSS;
+  return { rssi: Math.round(rssi * 10) / 10, pl: Math.round(pl * 10) / 10 };
+}
+
+function canLink(d_m, params, stochastic = false) {
+  const { rssi, pl } = calculateRSSI(d_m, params.txpow, params.foliage, params.sigma, stochastic);
+  const ok = rssi >= SENSITIVITY_DBM;
+  return { ok, rssi, pl };
+}
+
+// ── CALCULATE THEORETICAL MAX RANGE ──────────────────────────
+function calculateTheoreticalMaxRange(tx_power_dbm, foliage_m) {
+  let low = 1, high = 5000;
+  let best = 0;
+  
+  for (let iter = 0; iter < 30; iter++) {
+    const mid = (low + high) / 2;
+    const pl = hybridJunglePathLoss(mid, foliage_m, 0, false);
+    
+    // We adjust L_MAX slightly if tx power has changed from benchmark 20dBm
+    const current_l_max = tx_power_dbm + G_TX + G_RX - SYSTEM_LOSS - SENSITIVITY_DBM;
+    
+    if (pl <= current_l_max) {
+      best = mid;
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+  return best;
+}
+
+// ── PARAMS ───────────────────────────────────────────────────
+function getParams() {
+  return {
+    txpow:   +document.getElementById('txpow').value,
+    foliage: +document.getElementById('foliage').value,
+    sigma:   +document.getElementById('shadow').value,
+  };
+}
+function dist(a, b) { return Math.hypot(a.x-b.x, a.y-b.y); }
+
+// ── NODE GENERATION ──────────────────────────────────────────
+function genNodes(n) {
+  stopFlood();
+  const margin = 150;
+  nodes = [];
+  for (let i = 0; i < n; i++) {
+    nodes.push({
+      x: margin + Math.random()*(WORLD_M-2*margin),
+      y: margin + Math.random()*(WORLD_M-2*margin),
+      id: i, state: 'idle', hops: null
+    });
+  }
+  nodes[0].source = true;
+  floodEvents = []; floodIndex = 0; pendingSet.clear();
+  draw(); updateMetrics();
+  log('info', `Topology randomised — ${n} nodes · 2km × 2km`);
+}
+
+// ── BUILD FLOOD EVENT LIST (BFS) ─────────────────────────────
+function buildFloodEvents() {
+  const p = getParams();
+  nodes.forEach(n => { n.state='idle'; n.hops=null; });
+  nodes[0].state='reached'; nodes[0].hops=0;
+  pendingSet.clear();
+
+  const visited = new Set([0]);
+  const queue = [{ id:0, t:0 }];
+  const events = [];
+  const toa_s = TOA_MS / 1000;
+
+  while (queue.length) {
+    const { id, t } = queue.shift();
+    for (let j = 0; j < nodes.length; j++) {
+      if (visited.has(j)) continue;
+      const d = dist(nodes[id], nodes[j]);
+      const { ok, rssi, pl } = canLink(d, p, true);
+      if (ok) {
+        visited.add(j);
+        const backoff = Math.random() * toa_s * 2;
+        const t_arrive = t + toa_s + backoff;
+        const hops = (nodes[id].hops || 0) + 1;
+        nodes[j].hops = hops;
+        events.push({ from:id, to:j, t:t_arrive, d:Math.round(d), rssi, pl, hops });
+        queue.push({ id:j, t:t_arrive });
+      }
+    }
+  }
+  nodes.forEach((n,i) => { if (!visited.has(i)) n.state='dead'; });
+  events.sort((a,b) => a.t - b.t);
+  return { events, visited };
+}
+
+// ── REVEAL ONE HOP ───────────────────────────────────────────
+function revealNext() {
+  if (floodIndex >= floodEvents.length) { finishFlood(); return; }
+
+  const ev = floodEvents[floodIndex++];
+  nodes[ev.to].state = 'reached';
+  pendingSet.delete(ev.to);
+
+  pendingSet.clear();
+  if (floodIndex < floodEvents.length) {
+    for (let i = floodIndex; i < floodEvents.length; i++) {
+      if (nodes[floodEvents[i].to].state !== 'reached') {
+        pendingSet.add(floodEvents[i].to);
+        break;
+      }
+    }
+    if (currentSpeed !== 'step') {
+      pendingSet.clear();
+      const nextHop = floodEvents[floodIndex].hops;
+      for (let i = floodIndex; i < floodEvents.length; i++) {
+        if (floodEvents[i].hops === nextHop) pendingSet.add(floodEvents[i].to);
+        else break;
+      }
+    }
+  }
+
+  log('success', `↳ Node ${ev.to} reached via ${ev.from} · ${ev.d}m · RSSI ${ev.rssi}dBm · PL ${ev.pl}dB · hop ${ev.hops}`);
+  updateProgress();
+  draw(); updateMetrics();
+}
+
+function revealAll() {
+  while (floodIndex < floodEvents.length) {
+    const ev = floodEvents[floodIndex++];
+    nodes[ev.to].state = 'reached';
+  }
+  pendingSet.clear();
+  finishFlood();
+}
+
+// ── FINISH / STOP ────────────────────────────────────────────
+function finishFlood() {
+  stopFlood();
+  const reached = nodes.filter(n=>n.state==='reached').length;
+  const unreachable = nodes.filter(n=>n.state==='dead').length;
+  updateProgress();
+  draw(); updateMetrics();
+  if (unreachable>0) log('warn', `${unreachable} node(s) unreachable — increase TX power or reduce foliage`);
+  else log('success', `All ${reached} nodes reached — mesh is fully connected`);
+  btnFlood.textContent = '⟳  Run Again';
+  btnFlood.disabled = false;
+}
+
+function stopFlood() {
+  if (floodTimer) { clearInterval(floodTimer); floodTimer=null; }
+  floodRunning = false;
+  progressWrap.style.display = 'none';
+  stepControls.style.display = 'none';
+}
+
+function updateProgress() {
+  const total = floodEvents.length;
+  if (!total) return;
+  progressBar.style.width = ((floodIndex/total)*100)+'%';
+}
+
+// ── RUN FLOOD ────────────────────────────────────────────────
+function runFlood() {
+  stopFlood();
+  const { events, visited } = buildFloodEvents();
+  floodEvents = events;
+  floodIndex = 0;
+  floodRunning = true;
+
+  log('info', `Flooding from Node 0 · ${events.length} hops · speed: ${currentSpeed}`);
+
+  progressWrap.style.display = 'block';
+  progressBar.style.width = '0%';
+  draw(); updateMetrics();
+
+  if (currentSpeed === 'step') {
+    if (floodEvents.length > 0) pendingSet.add(floodEvents[0].to);
+    stepControls.style.display = 'flex';
+    btnFlood.disabled = true;
+    draw();
+    return;
+  }
+
+  stepControls.style.display = 'none';
+  btnFlood.disabled = true;
+  btnFlood.textContent = '⏳ Flooding…';
+
+  if (floodEvents.length > 0) {
+    const firstHop = floodEvents[0].hops;
+    for (let i = 0; i < floodEvents.length; i++) {
+      if (floodEvents[i].hops === firstHop) pendingSet.add(floodEvents[i].to);
+      else break;
+    }
+  }
+  draw();
+
+  const ms = SPEED_MS[currentSpeed];
+  floodTimer = setInterval(() => {
+    revealNext();
+    if (floodIndex >= floodEvents.length) finishFlood();
+  }, ms);
+}
+
+// ── RESET ────────────────────────────────────────────────────
+function resetState() {
+  stopFlood();
+  floodEvents=[]; floodIndex=0; pendingSet.clear();
+  nodes.forEach(n => { n.state='idle'; n.hops=null; });
+  btnFlood.textContent='▶  Flood from Source';
+  btnFlood.disabled=false;
+  draw(); updateMetrics();
+}
+
+// ── DRAW ─────────────────────────────────────────────────────
+function draw() {
+  const W = canvas.width/devicePixelRatio, H = canvas.height/devicePixelRatio;
+  const p = getParams();
+  ctx.save(); ctx.scale(devicePixelRatio, devicePixelRatio);
+  ctx.clearRect(0,0,W,H);
+
+  // LINKS
+  for (let i=0; i<nodes.length; i++) {
+    for (let j=i+1; j<nodes.length; j++) {
+      const a=nodes[i], b=nodes[j];
+      const d=dist(a,b);
+      const {ok}=canLink(d,p,false);
+      if (!ok) continue;
+      const [ax,ay]=toScreen(a.x,a.y), [bx,by]=toScreen(b.x,b.y);
+      const ar=a.state==='reached', br=b.state==='reached';
+      if (ar&&br) { ctx.strokeStyle='rgba(22,163,74,0.45)'; ctx.lineWidth=1.8; }
+      else        { ctx.strokeStyle='rgba(180,195,175,0.5)'; ctx.lineWidth=0.7; }
+      ctx.beginPath(); ctx.moveTo(ax,ay); ctx.lineTo(bx,by); ctx.stroke();
+      if (ar&&br) {
+        const mx=(ax+bx)/2, my=(ay+by)/2;
+        ctx.fillStyle='rgba(21,92,46,0.55)';
+        ctx.font='8px Inter,sans-serif'; ctx.textAlign='center';
+        ctx.fillText(Math.round(d)+'m', mx, my-4);
+      }
+    }
+  }
+
+  // PENDING
+  for (const pid of pendingSet) {
+    const pnode = nodes[pid];
+    if (!pnode) continue;
+    const ev = floodEvents.slice(floodIndex).find(e=>e.to===pid)
+            || floodEvents.find(e=>e.to===pid);
+    if (!ev) continue;
+    const fromNode = nodes[ev.from];
+    const [fx,fy]=toScreen(fromNode.x,fromNode.y);
+    const [px2,py2]=toScreen(pnode.x,pnode.y);
+    ctx.save();
+    ctx.setLineDash([5,4]);
+    ctx.strokeStyle='rgba(245,158,11,0.65)';
+    ctx.lineWidth=1.3;
+    ctx.beginPath(); ctx.moveTo(fx,fy); ctx.lineTo(px2,py2); ctx.stroke();
+    ctx.restore();
+  }
+
+  // NODES
+  for (const n of nodes) {
+    const [sx,sy]=toScreen(n.x,n.y);
+    const r = n.source ? 12 : 8;
+    const isPending = pendingSet.has(n.id);
+
+    let fill, stroke, textColor;
+    if (n.source)                { fill='#dc2626'; stroke='#991b1b'; textColor='#fff'; }
+    else if (n.state==='reached'){ fill='#16a34a'; stroke='#14532d'; textColor='#fff'; }
+    else if (isPending)          { fill='#f59e0b'; stroke='#92600a'; textColor='#fff'; }
+    else if (n.state==='dead')   { fill='#d1d5db'; stroke='#9ca3af'; textColor='#9ca3af'; }
+    else                         { fill='#3b82f6'; stroke='#1d4ed8'; textColor='#fff'; }
+
+    ctx.beginPath(); ctx.arc(sx,sy,r,0,Math.PI*2);
+    ctx.fillStyle=fill; ctx.fill();
+    ctx.strokeStyle=stroke; ctx.lineWidth=1.5; ctx.stroke();
+
+    ctx.fillStyle=textColor;
+    ctx.font=`${n.source?9:8}px JetBrains Mono,monospace`;
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(n.source?'S':n.id, sx, sy);
+
+    if (n.hops!==null && n.state==='reached') {
+      ctx.fillStyle='rgba(20,83,45,0.75)';
+      ctx.font='8px JetBrains Mono,monospace';
+      ctx.textAlign='left'; ctx.textBaseline='bottom';
+      ctx.fillText('h'+n.hops, sx+r+3, sy-1);
+    }
+    if (isPending && n.hops!==null) {
+      ctx.fillStyle='rgba(120,78,10,0.7)';
+      ctx.font='8px JetBrains Mono,monospace';
+      ctx.textAlign='left'; ctx.textBaseline='bottom';
+      ctx.fillText('h'+n.hops+'?', sx+r+3, sy-1);
+    }
+  }
+
+  // SCALE BAR
+  const bar_px = 500/WORLD_M*W;
+  const bx=W-bar_px-16, by=H-20;
+  ctx.strokeStyle='rgba(100,120,95,0.5)'; ctx.lineWidth=1;
+  ctx.beginPath();
+  ctx.moveTo(bx,by); ctx.lineTo(bx+bar_px,by);
+  ctx.moveTo(bx,by-4); ctx.lineTo(bx,by+4);
+  ctx.moveTo(bx+bar_px,by-4); ctx.lineTo(bx+bar_px,by+4);
+  ctx.stroke();
+  ctx.fillStyle='rgba(100,120,95,0.6)';
+  ctx.font='9px Inter,sans-serif'; ctx.textAlign='center';
+  ctx.fillText('500m', bx+bar_px/2, by-7);
+
+  ctx.restore();
+}
+
+// ── METRICS ──────────────────────────────────────────────────
+function updateMetrics() {
+  const p = getParams();
+  const maxRange = calculateTheoreticalMaxRange(p.txpow, p.foliage);
+  document.getElementById('m-maxrange').textContent = (maxRange/1000).toFixed(2)+'km';
+  document.getElementById('m-toa').textContent = TOA_MS+'ms';
+  const reached = nodes.filter(n=>n.state==='reached').length;
+  document.getElementById('m-reach').textContent = reached>0 ? reached+'/'+nodes.length : '—';
+  const maxH = Math.max(...nodes.map(n=>n.hops||0));
+  document.getElementById('m-hops').textContent = maxH>0 ? maxH : '—';
+}
+
+// ── LOG ───────────────────────────────────────────────────────
+function log(type, msg) {
+  const line = document.createElement('div');
+  line.className = 'log-line '+type;
+  const ts = document.createElement('span'); ts.className='ts';
+  ts.textContent = new Date().toLocaleTimeString('en',{hour12:false});
+  const txt = document.createElement('span'); txt.textContent = msg;
+  line.appendChild(ts); line.appendChild(txt);
+  logPanel.appendChild(line);
+  logPanel.scrollTop = logPanel.scrollHeight;
+  while (logPanel.children.length>80) logPanel.removeChild(logPanel.firstChild);
+}
+
+// ── TOOLTIP ───────────────────────────────────────────────────
+canvas.addEventListener('mousemove', e => {
+  const r=canvas.getBoundingClientRect();
+  const [wx,wy]=toWorld(e.clientX-r.left, e.clientY-r.top);
+  const p=getParams();
+  const found=nodes.find(n=>Math.hypot(n.x-wx,n.y-wy)<40);
+  if (found) {
+    tooltip.style.display='block';
+    tooltip.style.left=(e.clientX-r.left+16)+'px';
+    tooltip.style.top=(e.clientY-r.top-10)+'px';
+    const nbs=nodes.filter((_,i)=>i!==found.id)
+      .map(nb=>{const d=dist(found,nb);const{ok,rssi,pl}=canLink(d,p,false);return{id:nb.id,d:Math.round(d),rssi,pl,ok};})
+      .filter(x=>x.ok).sort((a,b)=>a.d-b.d);
+    tooltip.innerHTML=`<b>Node ${found.source?'0 (Source)':found.id}</b><br>`
+      +`Pos: ${Math.round(found.x)}m, ${Math.round(found.y)}m<br>`
+      +`State: ${found.state}${found.hops!==null?' · hop '+found.hops:''}<br>`
+      +`Links: ${nbs.length} reachable<br>`
+      +nbs.slice(0,3).map(nb=>`  → N${nb.id} ${nb.d}m (RSSI ${nb.rssi}dBm)`).join('<br>');
+  } else { tooltip.style.display='none'; }
+});
+canvas.addEventListener('mouseleave', ()=>{ tooltip.style.display='none'; });
+
+// ── ADD NODE ON CLICK ─────────────────────────────────────────
+canvas.addEventListener('click', e => {
+  if (floodRunning) return;
+  const r=canvas.getBoundingClientRect();
+  const [wx,wy]=toWorld(e.clientX-r.left, e.clientY-r.top);
+  if (nodes.some(n=>Math.hypot(n.x-wx,n.y-wy)<30)) return;
+  nodes.push({x:wx,y:wy,id:nodes.length,state:'idle',hops:null});
+  draw(); updateMetrics();
+  log('info', `Node ${nodes.length-1} placed at (${Math.round(wx)}m, ${Math.round(wy)}m)`);
+});
+
+// ── SPEED BUTTONS ─────────────────────────────────────────────
+document.querySelectorAll('.speed-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.speed-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    currentSpeed = btn.dataset.speed;
+  });
+});
+
+// ── CONTROL BINDINGS ─────────────────────────────────────────
+document.getElementById('txpow').addEventListener('input', function() {
+  document.getElementById('tx-val').textContent=this.value+' dBm';
+  resetState();
+  updateMetrics();
+});
+document.getElementById('foliage').addEventListener('input', function() {
+  document.getElementById('fol-val').textContent=this.value+'m';
+  resetState();
+  updateMetrics();
+});
+document.getElementById('shadow').addEventListener('input', function() {
+  document.getElementById('shadow-val').textContent=this.value+' dB';
+});
+document.getElementById('nodecount').addEventListener('input', function() {
+  document.getElementById('nc-val').textContent=this.value;
+});
+document.getElementById('btn-gen').addEventListener('click', ()=>{
+  genNodes(+document.getElementById('nodecount').value);
+});
+document.getElementById('btn-flood').addEventListener('click', ()=>{
+  if (floodIndex>0 && floodIndex>=floodEvents.length) { resetState(); setTimeout(runFlood,80); }
+  else runFlood();
+});
+btnStepNext.addEventListener('click', ()=>{
+  revealNext();
+  if (floodIndex>=floodEvents.length) finishFlood();
+});
+btnStepAll.addEventListener('click', ()=>{ revealAll(); });
+document.getElementById('btn-clear').addEventListener('click', ()=>{
+  resetState();
+  log('info','State cleared — ready for new simulation');
+});
+
+// ── INIT ──────────────────────────────────────────────────────
+window.addEventListener('resize', resize);
+resize();
+genNodes(10);
+log('info', 'Simulator ready · 433 MHz · Hybrid Jungle Path Loss Model');
+log('info', 'Model: PL = 25.17 + 38log₁₀(d) + 0.24·Weissberger(d) + Xσ + 5');
+log('info', 'Link Budget: L_max = 159 dB · Sensitivity: -137 dBm');
+log('warn', 'Benchmark: 1009m Theoretical Max Range (159dB budget)');
+log('warn', 'Benchmark: 0 dB SNR at ~550m');
+log('warn', 'Benchmark: 4.2s latency observed at 5 hops');
+log('warn', 'Benchmark: 88.49% PDR in worst-case scenarios');
+</script>
+</body>
+</html>
